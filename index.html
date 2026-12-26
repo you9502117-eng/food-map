@@ -373,6 +373,9 @@
   .chip.gps.busy { opacity: .65; }
   .install-steps { margin: 0 0 10px; padding-left: 18px; font-size: 12.5px; color: var(--muted); line-height: 1.7; }
   .install-steps b { color: var(--text); }
+  .toast { max-width: calc(100vw - 24px); width: max-content; border-radius: 16px; text-align: center; line-height: 1.45; }
+  .official-btns .btn { white-space: normal; line-height: 1.25; padding: 6px 10px; }
+  .card-note.ell { max-width: 56%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -408,11 +411,11 @@
     <div class="card official-bar" id="officialBar">
       <div class="card-h">
         <h2 class="card-t">공식 지도에서 바로 열기</h2>
-        <span class="card-note" id="officialBase">기준: 부산 금정구 남산동</span>
+        <span class="card-note ell" id="officialBase">기준: 부산 금정구 남산동</span>
       </div>
       <p class="official-note">브라우저에는 외부 API 키가 없어 실시간 API 자동 수집은 안 됩니다. 아래 공식 Google Maps·Kakao Map 링크로 현재 기준 위치 주변 맛집을 바로 확인하세요. (네이버 블로그·유튜브·SNS 제외)</p>
       <div class="official-btns">
-        <button class="btn pri full" id="btnOpenBoth" type="button">🗺️ 공식 Google Maps + Kakao Map 함께 열기</button>
+        <button class="btn pri full" id="btnOpenBoth" type="button">🗺️ Google Maps + Kakao Map 함께 열기</button>
         <a class="btn gmap" id="linkGoogle" href="https://www.google.com/maps/search/%EB%A7%9B%EC%A7%91/@35.2685,129.0875,15z" target="_blank" rel="noopener">Google Maps로 열기</a>
         <a class="btn kmap" id="linkKakao" href="https://map.kakao.com/?q=%EB%A7%9B%EC%A7%91" target="_blank" rel="noopener">Kakao Map으로 열기</a>
       </div>
