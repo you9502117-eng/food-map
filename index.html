@@ -1261,7 +1261,7 @@
     const all = loadAllPlaces();
     const inRadiusAll = all.filter(p => p.dist === null || p.dist <= radiusM);
     const filtered = getFiltered(all);
-    if(!selectedId && filtered.length) selectedId = filtered[0].id;
+    if((!selectedId || !filtered.some(p => p.id === selectedId)) && filtered.length) selectedId = filtered[0].id;
     const selObj = all.find(p => p.id === selectedId) || filtered[0];
 
     document.getElementById("heroSub").textContent = `기준 지역: ${center.label} · 반경 ${fmtDist(radiusM)}`;
