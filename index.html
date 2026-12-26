@@ -1,0 +1,1602 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>맛집지도 검색기 & 예약</title>
+<meta name="theme-color" content="#0A0B0F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="맛집지도">
+<meta name="application-name" content="맛집지도">
+<meta name="description" content="공식 Google Maps·Kakao Map 기준 반경 맛집 검색, GPS 내 위치, 예약 초안 (오프라인 지원)">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #0A0B0F;
+    --surface: #13161E;
+    --surface2: #1A1F2B;
+    --line: #262B38;
+    --line2: #2D3548;
+    --accent: #60A5FA;
+    --royal: #3B6ED6;
+    --royal2: #1E3361;
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+    --dim: #64748B;
+    --ok: #34D399;
+    --warn: #FBBF24;
+    --bad: #F87171;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at 50% 12%, rgba(30,51,97,0.52), transparent 64%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 14px 14px calc(92px + env(safe-area-inset-bottom));
+  }
+  /* 8-bar top progress */
+  .segbar { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-bottom: 12px; }
+  .segbar span { height: 4px; border-radius: 99px; background: #252A36; transition: background .25s; }
+  .segbar span.on { background: linear-gradient(90deg, var(--royal), var(--accent)); }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(155deg, #3B6ED6 0%, #1E3361 58%, #101A30 100%);
+    border: 1px solid rgba(96,165,250,0.32);
+    border-radius: 20px;
+    padding: 16px 16px 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 12px 32px rgba(10,14,28,0.45);
+  }
+  .hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .hero h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+  .hero .sub { margin: 4px 0 0; font-size: 12.5px; color: rgba(248,250,252,0.82); }
+  .hero-idx { font-family: var(--mono); font-size: 12px; color: rgba(248,250,252,0.78); white-space: nowrap; background: rgba(10,11,15,0.35); padding: 4px 8px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.14); }
+  .trust-strip {
+    margin-top: 10px;
+    display: flex; flex-wrap: wrap; gap: 6px;
+  }
+  .trust-pill {
+    font-size: 11px; font-weight: 600;
+    padding: 4px 8px; border-radius: 99px;
+    background: rgba(10,11,15,0.42);
+    color: #DBEAFE;
+    border: 1px solid rgba(147,197,253,0.28);
+  }
+  .trust-pill.no { color: #FECACA; border-color: rgba(248,113,113,0.35); }
+
+  /* KPI row */
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 10px 10px 9px;
+    min-width: 0;
+  }
+  .kpi .k { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi .v { font-family: var(--mono); font-size: 17px; font-weight: 700; margin-top: 2px; color: var(--text); }
+  .kpi .v.ac { color: var(--accent); }
+
+  /* Card */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 13px;
+    margin-bottom: 12px;
+  }
+  .card-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .card-t { font-size: 14.5px; font-weight: 700; margin: 0; }
+  .card-note { font-size: 11.5px; color: var(--muted); }
+
+  /* Search controls */
+  .search-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .inp, select, textarea {
+    width: 100%;
+    min-height: 44px;
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--line2);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-family: var(--sans);
+    font-size: 14px;
+    outline: none;
+  }
+  textarea { min-height: 76px; resize: vertical; }
+  .inp:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line2);
+    background: var(--surface2);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform .08s, background .15s, border-color .15s;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn.pri {
+    background: linear-gradient(135deg, #3B6ED6, #2563EB);
+    border-color: rgba(96,165,250,0.5);
+    color: #fff;
+  }
+  .btn.ghost { background: transparent; border-color: var(--line); color: var(--muted); }
+  .btn.sm { min-height: 36px; padding: 0 10px; font-size: 12px; border-radius: 10px; }
+  .btn.danger { background: rgba(248,113,113,0.14); border-color: rgba(248,113,113,0.4); color: #FCA5A5; }
+  .btn-block { width: 100%; }
+
+  /* Chip strip */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 2px; min-width: 0; }
+  .chip {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 0 11px;
+    border-radius: 99px;
+    border: 1px solid var(--line2);
+    background: var(--surface2);
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .chip.on { background: rgba(59,110,214,0.28); border-color: var(--accent); color: #E0F2FE; }
+
+  /* Radius bar */
+  .radius-box { margin-top: 10px; background: var(--surface2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .radius-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12.5px; }
+  .radius-val { font-family: var(--mono); color: var(--accent); font-weight: 700; font-size: 13.5px; }
+  input[type=range] { width: 100%; accent-color: #60A5FA; height: 24px; cursor: pointer; }
+  .radius-marks { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--dim); margin-top: 2px; }
+
+  /* Grid for wide screens */
+  .map-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 780px) {
+    .map-grid { grid-template-columns: 1.05fr 0.95fr; align-items: start; }
+  }
+
+  /* Interactive Radar SVG Map */
+  .radar-wrap {
+    position: relative;
+    background: #0D111A;
+    border: 1px solid var(--line2);
+    border-radius: 14px;
+    overflow: hidden;
+    aspect-ratio: 1 / 0.88;
+  }
+  .radar-wrap svg { display: block; width: 100%; height: 100%; }
+  .radar-legend {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
+    margin-top: 8px; font-size: 11.5px; color: var(--muted);
+  }
+  .pin-btn { cursor: pointer; }
+  .pin-btn:hover circle.ring { stroke-opacity: 1; }
+
+  /* Real Google Map Embed */
+  .gmap-box {
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--line2);
+    background: #0D111A;
+  }
+  .gmap-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 9px 11px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--line);
+    font-size: 12.5px;
+  }
+  .gmap-head strong { color: var(--text); }
+  .gmap-frame { width: 100%; height: 250px; border: 0; display: block; background: #101521; }
+  .gmap-foot {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 8px 11px; font-size: 12px; color: var(--muted);
+  }
+
+  /* List */
+  .list-controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .place-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    padding: 12px;
+    margin-bottom: 9px;
+    cursor: pointer;
+    transition: border-color .15s, transform .08s;
+  }
+  .place-card:active { transform: scale(0.99); }
+  .place-card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(96,165,250,0.35); }
+  .pc-top { display: flex; align-items: flex-start; gap: 10px; }
+  .rank {
+    flex: 0 0 32px; height: 32px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-weight: 800; font-size: 14px;
+    background: linear-gradient(145deg, #273452, #171F33);
+    color: var(--accent); border: 1px solid rgba(96,165,250,0.3);
+  }
+  .rank.top3 { background: linear-gradient(145deg, #3B6ED6, #1E3361); color: #fff; border-color: #60A5FA; }
+  .pc-main { flex: 1; min-width: 0; }
+  .pc-name-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .pc-name { font-size: 15px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fav-btn {
+    flex: 0 0 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--surface2); color: var(--dim); font-size: 17px; cursor: pointer;
+  }
+  .fav-btn.on { color: #FBBF24; border-color: rgba(251,191,36,0.45); background: rgba(251,191,36,0.12); }
+  .pc-meta { font-size: 12px; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+  .badge {
+    font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 99px;
+    background: var(--surface2); color: var(--muted); border: 1px solid var(--line2);
+  }
+  .badge.open { color: #6EE7B7; border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.1); }
+  .badge.closed { color: #FCA5A5; border-color: rgba(248,113,113,0.35); background: rgba(248,113,113,0.1); }
+  .badge.park-ok { color: #93C5FD; border-color: rgba(96,165,250,0.4); background: rgba(59,110,214,0.16); }
+  .badge.park-no { color: #FDE68A; border-color: rgba(251,191,36,0.38); background: rgba(251,191,36,0.1); }
+  .badge.src-g { color: #BFDBFE; }
+  .badge.src-k { color: #FDE047; border-color: rgba(253,224,71,0.3); }
+
+  /* Tabs */
+  .tabview { display: none; }
+  .tabview.on { display: block; }
+
+  /* Floating pill tab bar */
+  .tabbar-wrap {
+    position: fixed;
+    left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom));
+    display: flex; justify-content: center;
+    padding: 0 12px;
+    z-index: 40;
+    pointer-events: none;
+  }
+  .tabbar {
+    pointer-events: auto;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    width: 100%; max-width: 440px;
+    background: rgba(19,22,30,0.92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(96,165,250,0.28);
+    border-radius: 99px;
+    padding: 5px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+  }
+  .tabbtn {
+    min-height: 44px; border: 0; border-radius: 99px;
+    background: transparent; color: var(--muted);
+    font-family: var(--sans); font-size: 12.5px; font-weight: 700;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;
+  }
+  .tabbtn.on { background: linear-gradient(135deg, #3B6ED6, #2563EB); color: #fff; }
+
+  /* Modal */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 80;
+    background: rgba(5,7,12,0.78);
+    backdrop-filter: blur(6px);
+    display: none; align-items: flex-end; justify-content: center;
+    padding: 12px 10px calc(12px + env(safe-area-inset-bottom));
+  }
+  .modal-bg.on { display: flex; }
+  @media (min-width: 720px) { .modal-bg { align-items: center; } }
+  .modal {
+    width: 100%; max-width: 540px; max-height: 88vh; overflow-y: auto;
+    background: #111520;
+    border: 1px solid rgba(96,165,250,0.35);
+    border-radius: 22px;
+    padding: 16px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+  }
+  .modal-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+  .modal-h h2 { margin: 0; font-size: 19px; font-weight: 800; }
+  .close-x {
+    min-width: 40px; min-height: 40px; border-radius: 12px;
+    border: 1px solid var(--line2); background: var(--surface2); color: var(--text);
+    font-size: 18px; cursor: pointer;
+  }
+  .modal-img {
+    width: 100%; min-height: 118px; border-radius: 14px;
+    background: var(--surface2); border: 1px dashed var(--line2);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 12.5px; text-align: center; overflow: hidden; margin-bottom: 10px;
+    padding: 10px; gap: 6px;
+  }
+  .modal-img img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; }
+  .info-grid { display: grid; grid-template-columns: 74px 1fr; gap: 7px 10px; font-size: 13px; margin: 10px 0; }
+  .info-grid .l { color: var(--muted); }
+  .info-grid .r { color: var(--text); word-break: break-word; }
+  .hours-list { margin: 4px 0 0; padding-left: 16px; font-size: 12px; color: var(--muted); line-height: 1.55; }
+  .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .modal-actions .full { grid-column: 1 / -1; }
+
+  /* Form layout */
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stepper { display: flex; align-items: center; gap: 8px; }
+  .stepper .val { flex: 1; text-align: center; font-family: var(--mono); font-size: 15px; font-weight: 700; }
+  .toast {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    background: #1E293B; color: #F8FAFC; border: 1px solid var(--accent);
+    padding: 9px 14px; border-radius: 99px; font-size: 12.5px; font-weight: 600;
+    z-index: 120; opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .toast.on { opacity: 1; }
+  .res-item {
+    background: var(--surface2); border: 1px solid var(--line2); border-radius: 14px;
+    padding: 11px; margin-bottom: 8px;
+  }
+  .empty { text-align: center; padding: 24px 12px; color: var(--muted); font-size: 13px; }
+
+  /* PWA 추가: 공식 지도 바로 열기 + GPS */
+  .official-bar { border-color: rgba(96,165,250,0.35); }
+  .official-note { margin: 0 0 9px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+  .official-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .official-btns .full { grid-column: 1 / -1; }
+  .btn.gmap { background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.4); color: #A7F3D0; }
+  .btn.kmap { background: rgba(253,224,71,0.10); border-color: rgba(253,224,71,0.35); color: #FDE68A; }
+  .gmap-note { padding: 0 11px 9px; font-size: 11px; color: var(--dim); line-height: 1.45; }
+  a.chip { display: inline-flex; align-items: center; text-decoration: none; }
+  .chip.gps { border-color: rgba(96,165,250,0.55); color: #DBEAFE; background: rgba(59,110,214,0.22); }
+  .chip.gps.busy { opacity: .65; }
+  .install-steps { margin: 0 0 10px; padding-left: 18px; font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+  .install-steps b { color: var(--text); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="segbar" id="segbar">
+    <span class="on"></span><span class="on"></span><span class="on"></span><span></span>
+    <span></span><span></span><span></span><span></span>
+  </div>
+
+  <header class="hero">
+    <div class="hero-top">
+      <div>
+        <h1>맛집지도 검색기 &amp; 예약</h1>
+        <p class="sub" id="heroSub">기준 지역: 부산 금정구 남산동 · 반경 3km</p>
+      </div>
+      <div class="hero-idx" id="heroIdx">01 / 04</div>
+    </div>
+    <div class="trust-strip">
+      <span class="trust-pill">Google Maps + Kakao Map 공식 데이터</span>
+      <span class="trust-pill no">블로그 · 유튜브 · SNS 배제</span>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi"><div class="k">반경 내</div><div class="v ac" id="kpiIn">10</div></div>
+    <div class="kpi"><div class="k">영업 중</div><div class="v" id="kpiOpen">-</div></div>
+    <div class="kpi"><div class="k">주차 확인</div><div class="v" id="kpiPark">-</div></div>
+    <div class="kpi"><div class="k">예약 대기</div><div class="v" id="kpiRes">0</div></div>
+  </section>
+
+  <!-- TAB 1: 지도 -->
+  <section class="tabview on" id="tab-map">
+    <div class="card official-bar" id="officialBar">
+      <div class="card-h">
+        <h2 class="card-t">공식 지도에서 바로 열기</h2>
+        <span class="card-note" id="officialBase">기준: 부산 금정구 남산동</span>
+      </div>
+      <p class="official-note">브라우저에는 외부 API 키가 없어 실시간 API 자동 수집은 안 됩니다. 아래 공식 Google Maps·Kakao Map 링크로 현재 기준 위치 주변 맛집을 바로 확인하세요. (네이버 블로그·유튜브·SNS 제외)</p>
+      <div class="official-btns">
+        <button class="btn pri full" id="btnOpenBoth" type="button">🗺️ 공식 Google Maps + Kakao Map 함께 열기</button>
+        <a class="btn gmap" id="linkGoogle" href="https://www.google.com/maps/search/%EB%A7%9B%EC%A7%91/@35.2685,129.0875,15z" target="_blank" rel="noopener">Google Maps로 열기</a>
+        <a class="btn kmap" id="linkKakao" href="https://map.kakao.com/?q=%EB%A7%9B%EC%A7%91" target="_blank" rel="noopener">Kakao Map으로 열기</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">
+        <h2 class="card-t">위치 · 반경 검색</h2>
+        <span class="card-note" id="centerCoordNote">35.2685, 129.0875</span>
+      </div>
+      <div class="search-row">
+        <input class="inp" id="areaInput" placeholder="지역·동·역 이름 입력 (예: 동래역, 서귀포 수망리)">
+        <button class="btn pri" id="btnSetArea">적용</button>
+      </div>
+      <div class="chips" id="presetChips">
+        <button class="chip gps" id="btnGeo" type="button" title="크롬 GPS로 현재 위치를 기준으로 변경">📍 내 현재 위치(GPS)</button>
+        <button class="chip on" data-area="부산 금정구 남산동" data-lat="35.2685" data-lng="129.0875">남산동</button>
+        <button class="chip" data-area="부산 동래역·CGV동래" data-lat="35.2056" data-lng="129.0785">동래역</button>
+        <button class="chip" data-area="제주 서귀포 남원·수망리" data-lat="33.3315" data-lng="126.7110">서귀포 수망리</button>
+        <button class="chip" data-area="제주 시청·구제주" data-lat="33.4996" data-lng="126.5312">제주시</button>
+      </div>
+
+      <div class="radius-box">
+        <div class="radius-top">
+          <span>검색 반경 설정</span>
+          <span class="radius-val" id="radiusLabel">3.00 km</span>
+        </div>
+        <input type="range" id="radiusRange" min="0" max="4" step="1" value="3">
+        <div class="radius-marks"><span>500m</span><span>1km</span><span>2km</span><span>3km</span><span>5km</span></div>
+      </div>
+
+      <div class="row2" style="margin-top:10px;">
+        <button class="btn pri" id="btnAskSearch" type="button">📋 공식 10곳 갱신 문구 복사</button>
+        <button class="btn ghost" id="btnGoList" type="button">📋 인기 10위 보기</button>
+      </div>
+    </div>
+
+    <div class="map-grid">
+      <div class="card">
+        <div class="card-h">
+          <h2 class="card-t">반경 핀 지도 (1~10위)</h2>
+          <span class="card-note">핀 터치 → 상세·메뉴·예약 모달</span>
+        </div>
+        <div class="radar-wrap">
+          <svg id="radarSvg" viewBox="0 0 360 316" role="img" aria-label="반경 맛집 핀 지도"></svg>
+        </div>
+        <div class="radar-legend">
+          <span>● 기준 위치 · 번호 핀 = 인기 순위</span>
+          <span id="radarCountLabel">반경 3.0km 내 10곳 표시</span>
+        </div>
+      </div>
+
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div class="gmap-head">
+          <div>
+            <strong id="gmapTitle">구포촌국수</strong>
+            <div style="font-size:11px;color:var(--muted)" id="gmapSub">부산광역시 금정구 남산동 989-13</div>
+          </div>
+          <button class="btn sm pri" id="btnOpenSelectedModal">상세 모달</button>
+        </div>
+        <iframe id="gmapFrame" class="gmap-frame" title="선택 맛집 실제 Google 지도" src="https://maps.google.com/maps?q=35.266576,129.084746&z=15&output=embed&hl=ko" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+        <div class="gmap-foot">
+          <span id="gmapDist">기준점에서 0.33 km</span>
+          <a class="btn sm" id="gmapLink" target="_blank" rel="noopener" href="https://maps.google.com/?cid=2832438913204570530&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA">지도 앱 열기</a>
+        </div>
+        <div class="gmap-note">지도가 안 보이면(임베드 차단) '지도 앱 열기' 또는 위 '공식 지도에서 바로 열기'를 눌러 주세요. · Google 지도 임베드(API 키 없음)</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: 인기10 -->
+  <section class="tabview" id="tab-list">
+    <div class="card">
+      <div class="list-controls">
+        <div class="chips" id="filterChips">
+          <button class="chip on" data-f="all">전체</button>
+          <button class="chip" data-f="open">영업 중</button>
+          <button class="chip" data-f="park">주차 가능</button>
+          <button class="chip" data-f="fav">찜만</button>
+        </div>
+        <select id="sortSel" style="width:auto;min-width:116px;min-height:36px;padding:4px 8px;font-size:12.5px;">
+          <option value="pop">인기순</option>
+          <option value="rating">평점순</option>
+          <option value="dist">거리순</option>
+        </select>
+      </div>
+      <div id="placeList"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: 예약 -->
+  <section class="tabview" id="tab-book">
+    <div class="card">
+      <div class="card-h">
+        <h2 class="card-t">예약 요청 초안</h2>
+        <span class="card-note">예약일 · 인원 · 시간 저장 후 문구 복사</span>
+      </div>
+      <div class="field">
+        <label>맛집 선택</label>
+        <select id="bkPlace"></select>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>예약일</label>
+          <input class="inp" type="date" id="bkDate">
+        </div>
+        <div class="field">
+          <label>시간</label>
+          <input class="inp" type="time" id="bkTime" value="18:30">
+        </div>
+      </div>
+      <div class="chips" style="margin-bottom:10px;" id="timeChips">
+        <button class="chip" data-t="12:00">12:00</button>
+        <button class="chip" data-t="13:00">13:00</button>
+        <button class="chip on" data-t="18:30">18:30</button>
+        <button class="chip" data-t="19:00">19:00</button>
+        <button class="chip" data-t="19:30">19:30</button>
+      </div>
+      <div class="field">
+        <label>인원</label>
+        <div class="stepper">
+          <button class="btn" id="bkMinus" type="button">−</button>
+          <div class="val" id="bkPartyVal">2명</div>
+          <button class="btn" id="bkPlus" type="button">＋</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>요청 메모 (주차·룸·아이 동반 등)</label>
+        <textarea id="bkNote" placeholder="예: 주차 1대 필요, 조용한 자리 희망"></textarea>
+      </div>
+      <div class="row2">
+        <button class="btn" id="btnSaveBooking" type="button">예약 초안 저장</button>
+        <button class="btn pri" id="btnSendBooking" type="button">📋 예약 요청 문구 복사</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">
+        <h2 class="card-t">저장된 예약 요청 목록</h2>
+        <span class="card-note" id="resCountNote">0건</span>
+      </div>
+      <div id="resList"></div>
+    </div>
+  </section>
+
+  <!-- TAB 4: 설정 / 직접추가 -->
+  <section class="tabview" id="tab-set">
+    <div class="card">
+      <h2 class="card-t" style="margin-bottom:8px;">검색 신뢰 원칙</h2>
+      <div class="info-grid">
+        <div class="l">사용 출처</div><div class="r">Google Maps · Kakao Map 공식 등록 정보만 반영 (검증 시드 30곳)</div>
+        <div class="l">배제 대상</div><div class="r">네이버 블로그 · 유튜브 · 인스타그램 · 카페 홍보성 후기 제외</div>
+        <div class="l">실시간 조회</div><div class="r">브라우저에는 외부 API 키가 없어 실시간 자동 수집은 안 됩니다. <strong>공식 지도 바로 열기</strong> 링크와 GPS 거리 재계산으로 보완합니다</div>
+        <div class="l">주차·메뉴</div><div class="r">공식 API가 제공하지 않는 항목은 추측하지 않고 <strong>미확인</strong> 표시 (직접 수정·저장 가능)</div>
+        <div class="l">예약 진행</div><div class="r">예약 요청은 초안 저장 → 문구 복사 → 피클 채팅에 붙여넣어 요청 → 환구님 승인 후 실제 전화/예약 확정</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-t" style="margin-bottom:10px;">맛집 직접 추가 (목록·지도 반영)</h2>
+      <div class="field"><label>상호</label><input class="inp" id="addName" placeholder="예: 금정손칼국수"></div>
+      <div class="row2">
+        <div class="field"><label>전화번호</label><input class="inp" id="addPhone" placeholder="051-000-0000"></div>
+        <div class="field"><label>주차 여부</label>
+          <select id="addPark">
+            <option value="unknown">미확인</option>
+            <option value="ok">주차 가능</option>
+            <option value="paid">유료 주차</option>
+            <option value="no">주차 불가</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>주소</label><input class="inp" id="addAddr" placeholder="부산 금정구 ..."></div>
+      <div class="field"><label>대표메뉴 / 메모</label><input class="inp" id="addMenu" placeholder="예: 손칼국수, 파전"></div>
+      <button class="btn pri btn-block" id="btnAddPlace" type="button">리스트에 추가하기</button>
+    </div>
+
+    <div class="card">
+      <h2 class="card-t" style="margin-bottom:8px;">📲 홈 화면에 추가 (앱처럼 쓰기)</h2>
+      <ol class="install-steps">
+        <li>안드로이드 <b>크롬</b>에서 배포 주소를 엽니다.</li>
+        <li>오른쪽 위 <b>⋮ 메뉴</b> → <b>홈 화면에 추가</b> → <b>설치</b>를 누릅니다.</li>
+        <li>홈 화면의 <b>맛집지도</b> 아이콘으로 열면 주소창 없는 앱처럼 뜨고, 위치 권한을 <b>허용</b>하면 GPS가 바로 작동합니다.</li>
+      </ol>
+      <button class="btn pri btn-block" id="btnInstall" type="button" style="display:none;">⬇️ 이 앱 설치하기</button>
+    </div>
+  </section>
+</div>
+
+<!-- Floating Pill Tab Bar -->
+<nav class="tabbar-wrap" aria-label="하단 메뉴">
+  <div class="tabbar">
+    <button class="tabbtn on" data-tab="map">지도</button>
+    <button class="tabbtn" data-tab="list">인기10</button>
+    <button class="tabbtn" data-tab="book">예약</button>
+    <button class="tabbtn" data-tab="set">기준·추가</button>
+  </div>
+</nav>
+
+<!-- Place Detail Modal -->
+<div class="modal-bg" id="modalBg" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="modal">
+    <div class="modal-h">
+      <div>
+        <div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;">
+          <span class="badge" id="mRank">#1</span>
+          <span class="badge" id="mSrc">Google</span>
+          <span class="badge" id="mOpen">영업 확인</span>
+        </div>
+        <h2 id="mTitle">상호명</h2>
+      </div>
+      <button class="close-x" id="mClose" aria-label="닫기">×</button>
+    </div>
+
+    <div class="modal-img" id="mImgBox">
+      <div id="mImgHint">공식 API 대표메뉴 이미지가 제공되지 않았습니다.<br>직접 찍은 메뉴·외관 사진을 아래에서 등록할 수 있어요.</div>
+      <img id="mImgPreview" alt="대표메뉴 사진" style="display:none;">
+      <label class="btn sm" style="margin-top:4px;">
+        📷 사진 등록
+        <input type="file" id="mImgInput" accept="image/*" style="display:none;">
+      </label>
+    </div>
+
+    <div class="info-grid">
+      <div class="l">평점/리뷰</div><div class="r" id="mRating">-</div>
+      <div class="l">거리</div><div class="r" id="mDist">-</div>
+      <div class="l">주소</div><div class="r" id="mAddr">-</div>
+      <div class="l">전화</div><div class="r" id="mPhone">-</div>
+      <div class="l">영업시간</div><div class="r" id="mHours">-</div>
+      <div class="l">주차 여부</div>
+      <div class="r">
+        <select id="mParkSel" style="min-height:38px;padding:6px 10px;font-size:13px;">
+          <option value="unknown">미확인 (방문 전 문의)</option>
+          <option value="ok">주차 가능</option>
+          <option value="paid">유료 / 인근 주차장</option>
+          <option value="no">주차 불가</option>
+        </select>
+      </div>
+      <div class="l">대표메뉴</div>
+      <div class="r"><input class="inp" id="mMenuInp" placeholder="대표메뉴·특징 메모 (자동 저장)" style="min-height:38px;padding:6px 10px;font-size:13px;"></div>
+    </div>
+
+    <div class="modal-actions">
+      <a class="btn" id="mCall" href="tel:051-515-1751">전화 걸기</a>
+      <a class="btn" id="mMapLink" href="https://maps.google.com" target="_blank" rel="noopener">지도 열기</a>
+      <button class="btn pri full" id="mBookBtn" type="button">이 맛집으로 예약 초안 만들기</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  const SEED_AREA = { label: "부산 금정구 남산동", lat: 35.2685, lng: 129.0875 };
+  const SEED_PLACES = [
+    {
+      id: "gm-gupo", rank: 1, name: "구포촌국수", source: "Google Maps",
+      category: "국수·한식", lat: 35.266576, lng: 129.084746,
+      address: "부산광역시 금정구 남산동 989-13", phone: "051-515-1751",
+      rating: 4.3, reviews: 800, open_now: true,
+      hours: ["월: 휴무","화~금: 10:30~15:00","토·일: 10:30~19:00"],
+      price: "저렴한 편", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=2832438913204570530&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-dongchon", rank: 2, name: "원조동촌칼국수", source: "Google Maps",
+      category: "칼국수·한식", lat: 35.272683, lng: 129.084909,
+      address: "부산광역시 금정구 남산동 961-14", phone: "051-514-7150",
+      rating: 4.5, reviews: 291, open_now: true,
+      hours: ["월: 휴무","화~일: 11:00~21:00"],
+      price: "저렴한 편", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=11356256321364321744&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-geumjeong", rank: 3, name: "금정한정식", source: "Google Maps",
+      category: "한정식", lat: 35.261525, lng: 129.084024,
+      address: "부산광역시 금정구 금샘로 431", phone: "051-516-1877",
+      rating: 3.8, reviews: 147, open_now: true,
+      hours: ["매일: 10:00~23:00"],
+      price: "저렴한 편", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=824784594088346362&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-bongseon", rank: 4, name: "봉선민들레", source: "Google Maps",
+      category: "한식", lat: 35.267389, lng: 129.084115,
+      address: "부산광역시 금정구 남산동 인근", phone: "051-513-1980",
+      rating: 4.5, reviews: 113, open_now: true,
+      hours: ["매일: 11:00~21:00"],
+      price: "보통", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=15694867887234909187&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-sodam", rank: 5, name: "소담식당", source: "Google Maps",
+      category: "한식", lat: 35.247358, lng: 129.089789,
+      address: "부산광역시 금정구 (남산동 남쪽 약 2.3km)", phone: "051-782-0156",
+      rating: 4.6, reviews: 37, open_now: true,
+      hours: ["매일: 10:30~20:00"],
+      price: "저렴한 편", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=874170166355626946&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-veranda", rank: 6, name: "베란다(Veranda)", source: "Google Maps",
+      category: "식당·카페", lat: 35.273692, lng: 129.085301,
+      address: "부산광역시 금정구 남산동 962-1", phone: "051-513-0657",
+      rating: 4.7, reviews: 36, open_now: true,
+      hours: ["매일: 11:00~21:30"],
+      price: "보통", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=12238487615256865058&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-urung", rank: 7, name: "우렁각시와꽃길", source: "Google Maps",
+      category: "한식", lat: 35.272941, lng: 129.084965,
+      address: "부산광역시 금정구 금샘로 567", phone: "",
+      rating: 4.6, reviews: 26, open_now: null,
+      hours: ["영업시간 미제공 (방문 전 확인)"],
+      price: "저렴한 편", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=7506526265375624053&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-sangin", rank: 8, name: "상인일기", source: "Google Maps",
+      category: "음식점", lat: 35.263327, lng: 129.092437,
+      address: "부산광역시 금정구 남산동 118-9", phone: "051-582-3005",
+      rating: 4.9, reviews: 10, open_now: null,
+      hours: ["영업시간 미제공 (방문 전 전화 확인)"],
+      price: "보통", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=13735595285446911625&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "kk-apgujeong", rank: 9, name: "압구정갈비", source: "Kakao Map",
+      category: "한식·갈비", lat: 35.275006, lng: 129.085628,
+      address: "부산 금정구 청룡로 61", phone: "051-512-0025",
+      rating: null, reviews: null, open_now: null,
+      hours: ["카카오맵 상세에서 확인"],
+      price: "미제공", parking: "unknown", menu: "",
+      maps_url: "http://place.map.kakao.com/11105747"
+    },
+    {
+      id: "kk-pacific", rank: 10, name: "태평양회참치", source: "Kakao Map",
+      category: "한식·회/참치", lat: 35.268157, lng: 129.090970,
+      address: "부산 금정구 범어천로 17", phone: "051-512-4422",
+      rating: null, reviews: null, open_now: null,
+      hours: ["카카오맵 상세에서 확인"],
+      price: "미제공", parking: "unknown", menu: "",
+      maps_url: "http://place.map.kakao.com/9497923"
+    },
+    {
+      id: "gm-oncheonhada", rank: 1, name: "온천하다", source: "Google Maps",
+      category: "한식·정식", lat: 35.217838, lng: 129.079024,
+      address: "부산광역시 동래구 금강로 101", phone: "010-3942-9954",
+      rating: 4.9, reviews: 74, open_now: true,
+      hours: ["토 11:00 ~ 22:30", "일 휴무", "평일 11:00~15:00 / 17:00~22:30"],
+      price: "보통", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=2459672997401040796&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-kichimaru", rank: 2, name: "키치마루", source: "Google Maps",
+      category: "일식", lat: 35.203576, lng: 129.082083,
+      address: "부산광역시 동래구 명륜로117번길 25", phone: "010-2814-4418",
+      rating: 4.8, reviews: 69, open_now: true,
+      hours: ["매일 11:30 ~ 22:00"],
+      price: "높음", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=16485889906151018847&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-yukmildo", rank: 3, name: "육밀도", source: "Google Maps",
+      category: "한식·고기", lat: 35.202658, lng: 129.082476,
+      address: "부산광역시 동래구 충렬대로 207", phone: "",
+      rating: 4.9, reviews: 84, open_now: null,
+      hours: ["구글 지도 상세에서 확인"],
+      price: "보통", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=17485839626068426026&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-yeongnam", rank: 4, name: "영남식육식당 동래점", source: "Google Maps",
+      category: "고기·한식", lat: 35.205759, lng: 129.082888,
+      address: "부산광역시 동래구 명륜로112번가길 51", phone: "051-552-2228",
+      rating: 4.3, reviews: 583, open_now: true,
+      hours: ["매일 11:30 ~ 22:00"],
+      price: "미제공", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=15841013904512845971&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-gohasun", rank: 5, name: "고하순 동래직영점", source: "Google Maps",
+      category: "한식", lat: 35.206900, lng: 129.079009,
+      address: "부산광역시 동래구 온천천로 139 1층", phone: "",
+      rating: 4.9, reviews: 15, open_now: null,
+      hours: ["구글 지도 상세에서 확인"],
+      price: "보통", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=9126789553094484112&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-haewol", rank: 6, name: "해월", source: "Google Maps",
+      category: "한식", lat: 35.217550, lng: 129.076550,
+      address: "부산광역시 동래구 차밭골로 49", phone: "051-553-9876",
+      rating: 4.0, reviews: 111, open_now: true,
+      hours: ["매일 11:00 ~ 22:00"],
+      price: "보통", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=6331241987699326421&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-yongi", rank: 7, name: "용이초밥 동래점", source: "Google Maps",
+      category: "일식·초밥", lat: 35.205030, lng: 129.078904,
+      address: "부산광역시 동래구 명륜동 온천천로 165", phone: "051-556-1915",
+      rating: 4.1, reviews: 108, open_now: true,
+      hours: ["매일 11:30 ~ 22:00"],
+      price: "보통", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=3119383349989442588&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-naedang", rank: 8, name: "내당 (농심호텔)", source: "Google Maps",
+      category: "한식", lat: 35.220272, lng: 129.082279,
+      address: "부산광역시 동래구 온천제1동 137-7", phone: "051-550-2335",
+      rating: 3.9, reviews: 88, open_now: true,
+      hours: ["매일 11:30 ~ 21:30"],
+      price: "미제공", parking: "unknown", menu: "",
+      maps_url: "https://maps.google.com/?cid=18335660110955373721&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "kk-yoko", rank: 9, name: "요코", source: "Kakao Map",
+      category: "일식", lat: 35.206196, lng: 129.081070,
+      address: "부산 동래구 명륜로139번길 17", phone: "010-2824-4418",
+      rating: null, reviews: null, open_now: null,
+      hours: ["카카오맵 상세에서 확인"],
+      price: "미제공", parking: "unknown", menu: "",
+      maps_url: "http://place.map.kakao.com/596401302"
+    },
+    {
+      id: "kk-milboss", rank: 10, name: "밀보스79", source: "Kakao Map",
+      category: "이탈리안", lat: 35.205792, lng: 129.080285,
+      address: "부산 동래구 명륜로129번나길 11", phone: "051-555-8568",
+      rating: null, reviews: null, open_now: null,
+      hours: ["카카오맵 상세에서 확인"],
+      price: "미제공", parking: "unknown", menu: "",
+      maps_url: "http://place.map.kakao.com/1145030295"
+    },
+    {
+      id: "gm-sumang-tea", rank: 1, name: "수망다원", source: "Google Maps",
+      category: "카페·다원", lat: 33.335300, lng: 126.718119,
+      address: "제주특별자치도 서귀포시 남원읍 태수로608번길 62", phone: "010-7522-3033",
+      rating: 4.6, reviews: 107, open_now: false,
+      hours: ["매일: 10:00~17:00"],
+      parking: "unknown", menu_note: "", image: "",
+      maps_url: "https://maps.google.com/?cid=13517497194130632134&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "km-sumang-kal", rank: 2, name: "수망손칼국수", source: "Kakao Map",
+      category: "칼국수·한식", lat: 33.331194, lng: 126.711050,
+      address: "제주특별자치도 서귀포시 남원읍 남조로 610", phone: "064-764-7772",
+      rating: null, reviews: null, open_now: null,
+      hours: ["영업시간 미제공 (방문 전 전화 확인)"],
+      parking: "unknown", menu_note: "", image: "",
+      maps_url: "http://place.map.kakao.com/18078955"
+    },
+    {
+      id: "km-sumang-gol", rank: 3, name: "수망골", source: "Kakao Map",
+      category: "두부전문점·한식", lat: 33.331468, lng: 126.702884,
+      address: "제주특별자치도 서귀포시 남원읍 서성로 986-95", phone: "064-764-2234",
+      rating: null, reviews: null, open_now: null,
+      hours: ["영업시간 미제공 (방문 전 전화 확인)"],
+      parking: "unknown", menu_note: "", image: "",
+      maps_url: "http://place.map.kakao.com/21359370"
+    },
+    {
+      id: "km-meodeul", rank: 4, name: "머들", source: "Kakao Map",
+      category: "제과·베이커리", lat: 33.332740, lng: 126.705975,
+      address: "제주특별자치도 서귀포시 남원읍 남조로 641-34", phone: "064-764-0811",
+      rating: null, reviews: null, open_now: null,
+      hours: ["영업시간 미제공 (방문 전 전화 확인)"],
+      parking: "unknown", menu_note: "", image: "",
+      maps_url: "http://place.map.kakao.com/1731653505"
+    },
+    {
+      id: "gm-rang", rank: 5, name: "랑이식당", source: "Google Maps",
+      category: "한식", lat: 33.322509, lng: 126.701857,
+      address: "제주특별자치도 서귀포시 남원읍 한남리 157", phone: "064-764-7332",
+      rating: 4.6, reviews: 90, open_now: false,
+      hours: ["매일: 10:30~15:00, 17:30~20:00"],
+      parking: "unknown", menu_note: "", image: "",
+      maps_url: "https://maps.google.com/?cid=5882912285514199760&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "km-eunbille", rank: 6, name: "은빌레식당", source: "Kakao Map",
+      category: "한식뷔페", lat: 33.311529, lng: 126.716655,
+      address: "제주특별자치도 서귀포시 남원읍 의귀리 794", phone: "064-764-2221",
+      rating: null, reviews: null, open_now: null,
+      hours: ["영업시간 미제공 (방문 전 전화 확인)"],
+      parking: "unknown", menu_note: "", image: "",
+      maps_url: "http://place.map.kakao.com/1940498870"
+    },
+    {
+      id: "km-mulyeongari", rank: 7, name: "물영아리오름휴게소", source: "Kakao Map",
+      category: "분식·휴게소", lat: 33.361166, lng: 126.691772,
+      address: "제주특별자치도 서귀포시 남원읍 남조로 996", phone: "010-5696-9687",
+      rating: null, reviews: null, open_now: null,
+      hours: ["영업시간 미제공 (방문 전 전화 확인)"],
+      parking: "unknown", menu_note: "", image: "",
+      maps_url: "http://place.map.kakao.com/1917552101"
+    },
+    {
+      id: "gm-mrcrab", rank: 8, name: "미스터크랩", source: "Google Maps",
+      category: "해산물", lat: 33.289401, lng: 126.751487,
+      address: "제주특별자치도 서귀포시 남원읍 남태해안로 533", phone: "064-764-5004",
+      rating: 4.7, reviews: 147, open_now: true,
+      hours: ["매일: 10:00~21:00"],
+      parking: "unknown", menu_note: "", image: "",
+      maps_url: "https://maps.google.com/?cid=3866732187654051082&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-okdom", rank: 9, name: "옥돔역식당", source: "Google Maps",
+      category: "한식·해산물", lat: 33.285209, lng: 126.749642,
+      address: "제주특별자치도 서귀포시 남원읍 남태해안로 484", phone: "064-764-5488",
+      rating: 4.8, reviews: 16, open_now: true,
+      hours: ["화: 휴무", "월·수~일: 11:00~15:00, 17:00~21:00"],
+      parking: "unknown", menu_note: "", image: "",
+      maps_url: "https://maps.google.com/?cid=9102981023585592279&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    },
+    {
+      id: "gm-marbling", rank: 10, name: "마블링남원점", source: "Google Maps",
+      category: "고기·한식", lat: 33.275158, lng: 126.698127,
+      address: "제주특별자치도 서귀포시 남원읍 남원리 2454-1", phone: "064-764-2100",
+      rating: 4.8, reviews: 211, open_now: null,
+      hours: ["영업시간 미제공 (방문 전 전화 확인)"],
+      parking: "unknown", menu_note: "", image: "",
+      maps_url: "https://maps.google.com/?cid=3023329889962115732&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA"
+    }
+  ];
+
+  // Safe localStorage helpers (per-key!)
+  const ls = {
+    get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
+    set(k, v){ try { localStorage.setItem(k, v); } catch(e){} },
+    del(k){ try { localStorage.removeItem(k); } catch(e){} }
+  };
+
+  function toast(msg){
+    const el = document.getElementById("toast");
+    el.textContent = msg; el.classList.add("on");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(()=>el.classList.remove("on"), 2800);
+  }
+
+  function haversineM(lat1, lng1, lat2, lng2){
+    const R = 6371000, toR = d => d * Math.PI / 180;
+    const dLat = toR(lat2 - lat1), dLng = toR(lng2 - lng1);
+    const a = Math.sin(dLat/2)**2 + Math.cos(toR(lat1))*Math.cos(toR(lat2))*Math.sin(dLng/2)**2;
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+  function fmtDist(m){ return m < 1000 ? m + " m" : (m/1000).toFixed(2) + " km"; }
+  function esc(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+  function parkLabel(p){
+    return ({ok:"주차 가능", paid:"유료/인근 주차", no:"주차 불가", unknown:"주차 미확인"}[p] || "주차 미확인");
+  }
+
+  // State loaded without overwriting saved values
+  let center = SEED_AREA;
+  try {
+    const savedArea = ls.get("active_area", "");
+    if(savedArea){ const a = JSON.parse(savedArea); if(a && a.lat && a.lng) center = a; }
+  } catch(e){}
+  const RADIUS_STEPS = [500, 1000, 2000, 3000, 5000];
+  let radiusM = Number(ls.get("filter_radius", "3000")) || 3000;
+  function radiusToIdx(m){
+    let best = 0;
+    RADIUS_STEPS.forEach((v,i)=>{ if(Math.abs(v-m) < Math.abs(RADIUS_STEPS[best]-m)) best = i; });
+    return best;
+  }
+  let filterMode = "all";
+  let sortMode = "pop";
+  let selectedId = null;
+  let party = 2;
+  let gpsAccuracy = null;
+
+  function loadAllPlaces(){
+    let base = SEED_PLACES.slice();
+    // Remote Pickle update override key
+    try {
+      const remote = ls.get("places_json", "");
+      if(remote){
+        const arr = JSON.parse(remote);
+        if(Array.isArray(arr) && arr.length > 0) base = arr;
+      }
+    } catch(e){}
+    // User custom added places (per key custom_place_*)
+    try {
+      for(let i=0;i<localStorage.length;i++){
+        const k = localStorage.key(i);
+        if(k && k.startsWith("custom_place_")){
+          const p = JSON.parse(localStorage.getItem(k));
+          if(p && p.id && p.name) base.push(p);
+        }
+      }
+    } catch(e){}
+    return base.map((p, idx) => {
+      const id = p.id || ("p-" + idx);
+      const park = ls.get("park_" + id, p.parking || "unknown");
+      const menu = ls.get("menu_" + id, p.menu || "");
+      const fav = ls.get("fav_" + id, "0") === "1";
+      const dist = (p.lat && p.lng) ? haversineM(center.lat, center.lng, Number(p.lat), Number(p.lng)) : null;
+      return { ...p, id, rank: p.rank || (idx+1), parking: park, menu, fav, dist };
+    });
+  }
+
+  function loadReservations(){
+    const list = [];
+    try {
+      for(let i=0;i<localStorage.length;i++){
+        const k = localStorage.key(i);
+        if(k && k.startsWith("res_")){
+          const r = JSON.parse(localStorage.getItem(k));
+          if(r && r.id) list.push(r);
+        }
+      }
+    } catch(e){}
+    return list.sort((a,b) => (b.created_at || 0) - (a.created_at || 0));
+  }
+
+  function getFiltered(all){
+    let arr = all.filter(p => p.dist === null || p.dist <= radiusM);
+    if(filterMode === "open") arr = arr.filter(p => p.open_now === true);
+    if(filterMode === "park") arr = arr.filter(p => p.parking === "ok");
+    if(filterMode === "fav") arr = arr.filter(p => p.fav);
+    if(sortMode === "rating") arr.sort((a,b) => (b.rating || 0) - (a.rating || 0) || (b.reviews || 0) - (a.reviews || 0));
+    else if(sortMode === "dist") arr.sort((a,b) => (a.dist ?? 999999) - (b.dist ?? 999999));
+    else arr.sort((a,b) => (a.rank || 99) - (b.rank || 99));
+    return arr.slice(0, 10);
+  }
+
+  function renderRadar(inRadius){
+    const svg = document.getElementById("radarSvg");
+    const cx = 180, cy = 158, maxR = 132;
+    let html = `
+      <defs>
+        <radialGradient id="rg" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#3B6ED6" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#0D111A" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <circle cx="${cx}" cy="${cy}" r="${maxR}" fill="url(#rg)"/>
+      <line x1="${cx}" y1="${cy-maxR}" x2="${cx}" y2="${cy+maxR}" stroke="#1E293B" stroke-dasharray="3 4"/>
+      <line x1="${cx-maxR}" y1="${cy}" x2="${cx+maxR}" y2="${cy}" stroke="#1E293B" stroke-dasharray="3 4"/>
+    `;
+    [0.25, 0.5, 0.75, 1].forEach(f => {
+      const r = maxR * f;
+      const lbl = Math.round(radiusM * f);
+      html += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${f===1?'#3B6ED6':'#26324A'}" stroke-width="${f===1?1.5:1}" stroke-opacity="${f===1?0.8:0.7}"/>`;
+      html += `<text x="${cx+4}" y="${cy-r+12}" fill="#64748B" font-size="9.5" font-family="JetBrains Mono,monospace">${lbl>=1000?(lbl/1000).toFixed(1)+'km':lbl+'m'}</text>`;
+    });
+    // Center point
+    html += `<circle cx="${cx}" cy="${cy}" r="10" fill="#60A5FA" fill-opacity="0.22"/>`;
+    html += `<circle cx="${cx}" cy="${cy}" r="5" fill="#60A5FA" stroke="#0A0B0F" stroke-width="2"/>`;
+
+    // Place pins
+    inRadius.forEach((p, idx) => {
+      if(!p.lat || !p.lng) return;
+      const dy = (Number(p.lat) - center.lat) * 111320; // north meters
+      const dx = (Number(p.lng) - center.lng) * 111320 * Math.cos(center.lat * Math.PI / 180);
+      const dist = Math.hypot(dx, dy);
+      const scale = Math.min(dist, radiusM * 0.94) / radiusM;
+      const ang = Math.atan2(-dy, dx);
+      const px = cx + Math.cos(ang) * scale * maxR;
+      const py = cy + Math.sin(ang) * scale * maxR;
+      const isSel = p.id === selectedId;
+      const fill = isSel ? "#60A5FA" : (p.open_now === true ? "#2563EB" : "#334155");
+      html += `
+        <g class="pin-btn" data-id="${esc(p.id)}">
+          <circle class="ring" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${isSel?18:14}" fill="#60A5FA" fill-opacity="${isSel?0.26:0}" stroke="#93C5FD" stroke-opacity="${isSel?0.9:0}" stroke-width="1.5"/>
+          <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${isSel?13:11}" fill="${fill}" stroke="#F8FAFC" stroke-width="${isSel?2:1.2}"/>
+          <text x="${px.toFixed(1)}" y="${(py+4).toFixed(1)}" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="800" font-family="JetBrains Mono,monospace">${idx+1}</text>
+        </g>`;
+    });
+    svg.innerHTML = html;
+    svg.querySelectorAll(".pin-btn").forEach(g => {
+      g.addEventListener("click", () => {
+        const id = g.getAttribute("data-id");
+        selectPlace(id, true);
+      });
+    });
+  }
+
+  let currentEmbedSrc = "";
+  function updateGmapFrame(p){
+    if(!p) return;
+    document.getElementById("gmapTitle").textContent = p.name;
+    document.getElementById("gmapSub").textContent = p.address || center.label;
+    document.getElementById("gmapDist").textContent = p.dist !== null ? `기준점에서 ${fmtDist(p.dist)}` : "거리 정보 없음";
+    document.getElementById("gmapLink").setAttribute("href", p.maps_url || "https://maps.google.com");
+    if(p.lat && p.lng){
+      const lat = Number(p.lat).toFixed(6);
+      const lng = Number(p.lng).toFixed(6);
+      const next = `https://maps.google.com/maps?q=${lat},${lng}&z=15&output=embed&hl=ko`;
+      if(next !== currentEmbedSrc){
+        document.getElementById("gmapFrame").src = next;
+        currentEmbedSrc = next;
+      }
+    }
+  }
+
+  function renderList(filtered){
+    const box = document.getElementById("placeList");
+    if(!filtered.length){
+      box.innerHTML = `<div class="empty">현재 반경(${fmtDist(radiusM)})·필터 조건에 맞는 맛집이 없어요.<br>반경을 넓히거나 '공식 10곳 갱신 문구 복사'로 피클에 새 맛집을 요청해 보세요.</div>`;
+      return;
+    }
+    box.innerHTML = filtered.map((p, i) => {
+      const openBadge = p.open_now === true
+        ? `<span class="badge open">영업 중</span>`
+        : p.open_now === false
+          ? `<span class="badge closed">영업 종료</span>`
+          : `<span class="badge">시간 미확인</span>`;
+      const parkBadge = p.parking === "ok"
+        ? `<span class="badge park-ok">주차 가능</span>`
+        : p.parking === "no" || p.parking === "paid"
+          ? `<span class="badge park-no">${parkLabel(p.parking)}</span>`
+          : `<span class="badge">주차 미확인</span>`;
+      const srcBadge = p.source && p.source.includes("Kakao")
+        ? `<span class="badge src-k">Kakao</span>`
+        : `<span class="badge src-g">Google</span>`;
+      const rateTxt = p.rating ? `⭐ ${p.rating}${p.reviews?` (${p.reviews})`:""}` : "평점 미제공";
+      return `
+        <div class="place-card ${p.id===selectedId?'sel':''}" data-id="${esc(p.id)}">
+          <div class="pc-top">
+            <div class="rank ${i<3?'top3':''}">${i+1}</div>
+            <div class="pc-main">
+              <div class="pc-name-row">
+                <div class="pc-name">${esc(p.name)}</div>
+                <button class="fav-btn ${p.fav?'on':''}" data-fav="${esc(p.id)}" aria-label="찜">${p.fav?'★':'☆'}</button>
+              </div>
+              <div class="pc-meta">
+                <span>${rateTxt}</span>
+                <span>·</span>
+                <span>${p.dist!==null?fmtDist(p.dist):'거리 미확인'}</span>
+                <span>·</span>
+                <span>${esc(p.category||'음식점')}</span>
+              </div>
+              <div class="badges">${srcBadge}${openBadge}${parkBadge}${p.menu?`<span class="badge">메뉴 메모</span>`:''}</div>
+            </div>
+          </div>
+        </div>`;
+    }).join("");
+
+    box.querySelectorAll(".fav-btn").forEach(btn => {
+      btn.addEventListener("click", e => {
+        e.stopPropagation();
+        const id = btn.getAttribute("data-fav");
+        const cur = ls.get("fav_" + id, "0") === "1";
+        ls.set("fav_" + id, cur ? "0" : "1");
+        toast(cur ? "찜 해제했어요" : "찜 목록에 담았어요");
+        renderAll();
+      });
+    });
+    box.querySelectorAll(".place-card").forEach(card => {
+      card.addEventListener("click", () => selectPlace(card.getAttribute("data-id"), true));
+    });
+  }
+
+  function renderBookingSelect(all){
+    const sel = document.getElementById("bkPlace");
+    const prev = sel.value;
+    sel.innerHTML = all.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${p.dist!==null?fmtDist(p.dist):'위치'})</option>`).join("");
+    if(prev && all.some(p => p.id === prev)) sel.value = prev;
+    else if(selectedId && all.some(p => p.id === selectedId)) sel.value = selectedId;
+  }
+
+  function renderReservations(){
+    const list = loadReservations();
+    document.getElementById("kpiRes").textContent = list.length;
+    document.getElementById("resCountNote").textContent = list.length + "건";
+    const box = document.getElementById("resList");
+    if(!list.length){
+      box.innerHTML = `<div class="empty">아직 저장한 예약 요청이 없어요.<br>위에서 예약일·인원·시간을 고르고 저장하거나 문구를 복사해 피클에 요청해 보세요.</div>`;
+      return;
+    }
+    box.innerHTML = list.map(r => `
+      <div class="res-item">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong>${esc(r.place_name)}</strong>
+          <span class="badge park-ok">${esc(r.status || '요청 준비')}</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--muted);margin-top:4px;">${esc(r.date)} · ${esc(r.time)} · ${esc(r.party)}명</div>
+        ${r.note?`<div style="font-size:12px;color:var(--text);margin-top:4px;">메모: ${esc(r.note)}</div>`:''}
+        <div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end;">
+          <button class="btn sm danger" data-del-res="${esc(r.id)}">삭제</button>
+        </div>
+      </div>`).join("");
+    box.querySelectorAll("[data-del-res]").forEach(b => {
+      b.addEventListener("click", () => {
+        ls.del("res_" + b.getAttribute("data-del-res"));
+        toast("예약 초안을 지웠어요");
+        renderReservations();
+      });
+    });
+  }
+
+  function selectPlace(id, openModal){
+    const all = loadAllPlaces();
+    const p = all.find(x => x.id === id);
+    if(!p) return;
+    selectedId = p.id;
+    updateGmapFrame(p);
+    renderRadar(getFiltered(all));
+    renderList(getFiltered(all));
+    if(openModal) showModal(p);
+  }
+
+  let modalPlaceId = null;
+  function showModal(p){
+    modalPlaceId = p.id;
+    const all = loadAllPlaces();
+    const rankIdx = getFiltered(all).findIndex(x => x.id === p.id);
+    document.getElementById("mRank").textContent = rankIdx >= 0 ? `#${rankIdx+1}` : "저장";
+    document.getElementById("mSrc").textContent = p.source || "직접 추가";
+    document.getElementById("mOpen").textContent = p.open_now === true ? "영업 중" : p.open_now === false ? "영업 종료" : "시간 미확인";
+    document.getElementById("mOpen").className = "badge " + (p.open_now === true ? "open" : p.open_now === false ? "closed" : "");
+    document.getElementById("mTitle").textContent = p.name;
+    document.getElementById("mRating").textContent = p.rating ? `⭐ ${p.rating} (리뷰 ${p.reviews ?? 0}건)` : "공식 평점 미제공";
+    document.getElementById("mDist").textContent = p.dist !== null ? `${fmtDist(p.dist)} (${center.label} 기준)` : "미확인";
+    document.getElementById("mAddr").textContent = p.address || "미제공";
+    document.getElementById("mPhone").textContent = p.phone || "미제공";
+    document.getElementById("mHours").innerHTML = Array.isArray(p.hours)
+      ? `<ul class="hours-list">${p.hours.map(h=>`<li>${esc(h)}</li>`).join("")}</ul>`
+      : esc(p.hours || "미제공");
+    document.getElementById("mParkSel").value = p.parking || "unknown";
+    document.getElementById("mMenuInp").value = p.menu || "";
+    const callBtn = document.getElementById("mCall");
+    if(p.phone){ callBtn.href = "tel:" + p.phone.replace(/[^0-9+]/g,""); callBtn.style.opacity = "1"; callBtn.style.pointerEvents = "auto"; }
+    else { callBtn.removeAttribute("href"); callBtn.style.opacity = "0.45"; callBtn.style.pointerEvents = "none"; }
+    document.getElementById("mMapLink").href = p.maps_url || "https://maps.google.com";
+
+    // Optional user photo stored per place
+    const savedImg = ls.get("img_" + p.id, "");
+    const imgEl = document.getElementById("mImgPreview");
+    const hintEl = document.getElementById("mImgHint");
+    if(savedImg){ imgEl.src = savedImg; imgEl.style.display = "block"; hintEl.style.display = "none"; }
+    else { imgEl.style.display = "none"; hintEl.style.display = "block"; }
+
+    document.getElementById("modalBg").classList.add("on");
+  }
+
+  function closeModal(){ document.getElementById("modalBg").classList.remove("on"); }
+
+  function renderAll(){
+    const all = loadAllPlaces();
+    const inRadiusAll = all.filter(p => p.dist === null || p.dist <= radiusM);
+    const filtered = getFiltered(all);
+    if(!selectedId && filtered.length) selectedId = filtered[0].id;
+    const selObj = all.find(p => p.id === selectedId) || filtered[0];
+
+    document.getElementById("heroSub").textContent = `기준 지역: ${center.label} · 반경 ${fmtDist(radiusM)}`;
+    document.getElementById("centerCoordNote").textContent = `${center.lat.toFixed(4)}, ${center.lng.toFixed(4)}`;
+    document.getElementById("officialBase").textContent = `기준: ${center.label}${gpsAccuracy ? ` (±${gpsAccuracy}m)` : ""}`;
+    document.getElementById("officialBase").title = `${center.lat.toFixed(6)}, ${center.lng.toFixed(6)}`;
+    document.getElementById("linkGoogle").setAttribute("href", googleSearchUrl(center.lat, center.lng));
+    document.getElementById("linkKakao").setAttribute("href", kakaoSearchUrl());
+    document.getElementById("radiusLabel").textContent = fmtDist(radiusM);
+    document.getElementById("radiusRange").value = String(radiusToIdx(radiusM));
+    document.getElementById("radarCountLabel").textContent = `반경 ${fmtDist(radiusM)} 내 ${filtered.length}곳 표시`;
+
+    document.getElementById("kpiIn").textContent = inRadiusAll.length;
+    document.getElementById("kpiOpen").textContent = inRadiusAll.filter(p => p.open_now === true).length;
+    document.getElementById("kpiPark").textContent = inRadiusAll.filter(p => p.parking === "ok").length;
+
+    renderRadar(filtered);
+    if(selObj) updateGmapFrame(selObj);
+    renderList(filtered);
+    renderBookingSelect(all);
+    renderReservations();
+  }
+
+  // Tabs
+  const tabOrder = ["map","list","book","set"];
+  function switchTab(t){
+    document.querySelectorAll(".tabview").forEach(el => el.classList.remove("on"));
+    document.getElementById("tab-" + t).classList.add("on");
+    document.querySelectorAll(".tabbtn").forEach(b => b.classList.toggle("on", b.getAttribute("data-tab") === t));
+    const idx = tabOrder.indexOf(t);
+    document.getElementById("heroIdx").textContent = `0${idx+1} / 04`;
+    const segs = document.querySelectorAll("#segbar span");
+    segs.forEach((s,i) => s.classList.toggle("on", i < (idx+1)*2));
+    window.scrollTo({top:0, behavior:"smooth"});
+  }
+  document.querySelectorAll(".tabbtn").forEach(b => b.addEventListener("click", () => switchTab(b.getAttribute("data-tab"))));
+  document.getElementById("btnGoList").addEventListener("click", () => switchTab("list"));
+
+  // 공식 지도 링크 (공식 Google Maps·Kakao Map만 · 네이버 블로그·유튜브·SNS 제외)
+  function googleSearchUrl(lat, lng){
+    return `https://www.google.com/maps/search/${encodeURIComponent("맛집")}/@${Number(lat).toFixed(6)},${Number(lng).toFixed(6)},15z`;
+  }
+  function kakaoSearchUrl(){
+    return `https://map.kakao.com/?q=${encodeURIComponent("맛집")}`;
+  }
+  function copyText(txt){
+    const done = () => toast("복사했어요. 피클 채팅에 붙여넣어 주세요");
+    const fallback = () => {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = txt; ta.setAttribute("readonly", "");
+        ta.style.position = "fixed"; ta.style.left = "-9999px"; ta.style.top = "0";
+        document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, txt.length);
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        if(ok) done(); else toast("복사가 막혔어요. 문구를 길게 눌러 직접 복사해 주세요");
+      } catch(e){ toast("복사가 막혔어요. 문구를 길게 눌러 직접 복사해 주세요"); }
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(done).catch(fallback);
+    } else fallback();
+  }
+  function openNewTab(url){
+    try {
+      const w = window.open(url, "_blank");
+      if(w){ try { w.opener = null; } catch(e){} return true; }
+      return false;
+    } catch(e){ return false; }
+  }
+  document.getElementById("btnOpenBoth").addEventListener("click", () => {
+    const ok1 = openNewTab(googleSearchUrl(center.lat, center.lng));
+    const ok2 = openNewTab(kakaoSearchUrl());
+    if(ok1 && ok2) toast("공식 Google Maps·Kakao Map을 새 탭으로 열었어요");
+    else if(ok1 || ok2) toast("한 곳만 열렸어요. 팝업이 막히면 아래 버튼으로 하나씩 열어 주세요");
+    else toast("새 탭이 막혔어요. 아래 'Google Maps로 열기'·'Kakao Map으로 열기'를 하나씩 눌러 주세요");
+  });
+
+  // GPS — 안드로이드 크롬의 navigator.geolocation 직접 사용
+  let geoBusy = false;
+  function geoErrorMsg(code){
+    if(code === 1) return "위치 권한이 꺼져 있어요. 주소창 자물쇠(ⓘ) → 위치 '허용' 후 다시 눌러 주세요";
+    if(code === 2) return "위치를 잡지 못했어요. 실내라면 창가·야외에서 다시 시도해 주세요";
+    if(code === 3) return "위치 확인 시간이 초과됐어요. 잠시 후 다시 눌러 주세요";
+    return "위치를 가져오지 못했어요. 잠시 후 다시 시도해 주세요";
+  }
+  function applyGpsPosition(pos){
+    const lat = Number(Number(pos.coords.latitude).toFixed(6));
+    const lng = Number(Number(pos.coords.longitude).toFixed(6));
+    gpsAccuracy = Math.round(pos.coords.accuracy || 0);
+    center = { label: "내 현재 위치 (GPS)", lat, lng };
+    ls.set("active_area", JSON.stringify(center));
+    document.getElementById("areaInput").value = center.label;
+    document.querySelectorAll("#presetChips .chip[data-area]").forEach(x => x.classList.remove("on"));
+    renderAll();
+    toast(`GPS 기준으로 거리·반경을 다시 계산했어요${gpsAccuracy ? " (±" + gpsAccuracy + "m)" : ""}`);
+  }
+  document.getElementById("btnGeo").addEventListener("click", () => {
+    if(geoBusy) return;
+    if(!navigator.geolocation){ toast("이 브라우저는 GPS 위치를 지원하지 않아요"); return; }
+    if(window.isSecureContext === false){ toast("GPS는 https 주소(GitHub Pages)에서만 작동해요. 배포 주소로 열어 주세요"); return; }
+    const btn = document.getElementById("btnGeo");
+    const label = btn.textContent;
+    geoBusy = true; btn.classList.add("busy"); btn.textContent = "📡 위치 확인 중…";
+    toast("현재 위치(GPS)를 확인하는 중이에요…");
+    const finish = () => { geoBusy = false; btn.classList.remove("busy"); btn.textContent = label; };
+    navigator.geolocation.getCurrentPosition(
+      pos => { finish(); applyGpsPosition(pos); },
+      err => {
+        const code = err && err.code;
+        // 실내·저전력으로 못 잡았을 때만 고정밀(GPS)로 한 번 더 시도
+        if(code === 2 || code === 3){
+          toast("한 번 더 정밀하게(GPS) 위치를 찾는 중이에요…");
+          navigator.geolocation.getCurrentPosition(
+            pos => { finish(); applyGpsPosition(pos); },
+            err2 => { finish(); toast(geoErrorMsg(err2 && err2.code)); },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+          );
+          return;
+        }
+        finish(); toast(geoErrorMsg(code));
+      },
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+    );
+  });
+
+  // Area & Geolocation
+  document.querySelectorAll("#presetChips .chip[data-area]").forEach(c => {
+    c.addEventListener("click", () => {
+      gpsAccuracy = null;
+      document.querySelectorAll("#presetChips .chip").forEach(x => x.classList.remove("on"));
+      c.classList.add("on");
+      center = { label: c.getAttribute("data-area"), lat: Number(c.getAttribute("data-lat")), lng: Number(c.getAttribute("data-lng")) };
+      ls.set("active_area", JSON.stringify(center));
+      document.getElementById("areaInput").value = center.label;
+      toast(`기준 지역을 ${center.label}(으)로 바꿨어요`);
+      renderAll();
+    });
+  });
+  document.getElementById("btnSetArea").addEventListener("click", () => {
+    const val = document.getElementById("areaInput").value.trim();
+    if(!val){ toast("지역이나 동 이름을 입력해 주세요"); return; }
+    const known = [
+      { match: /남산동/, label: "부산 금정구 남산동", lat: 35.2685, lng: 129.0875 },
+      { match: /동래|CGV동래/, label: "부산 동래역·CGV동래", lat: 35.2056, lng: 129.0785 },
+      { match: /수망리|수망|남원/, label: "제주 서귀포 남원·수망리", lat: 33.3315, lng: 126.7110 }
+    ].find(k => k.match.test(val));
+    center = known ? { label: known.label, lat: known.lat, lng: known.lng } : { ...center, label: val };
+    gpsAccuracy = null;
+    ls.set("active_area", JSON.stringify(center));
+    document.getElementById("areaInput").value = center.label;
+    toast(known ? `'${known.label}' 좌표까지 맞춰 전환했어요` : `'${val}' 기준 저장됨 · 공식 10곳 갱신 문구를 복사해 피클에 요청해 보세요`);
+    renderAll();
+  });
+  document.getElementById("btnAskSearch").addEventListener("click", () => {
+    const txt = [
+      "맛집지도 검색기에서 아래 기준으로 네이버 블로그·유튜브·SNS를 제외하고 공식 Google Maps·Kakao Map 기준 인기 맛집 10곳(좌표·영업시간·전화·평점·주차·지도링크)을 찾아줘.",
+      `기준 위치: ${center.label} (${center.lat.toFixed(6)}, ${center.lng.toFixed(6)}) · 반경 ${fmtDist(radiusM)}`,
+      `Google Maps: ${googleSearchUrl(center.lat, center.lng)}`,
+      `Kakao Map: ${kakaoSearchUrl()}`
+    ].join("\n");
+    copyText(txt);
+  });
+
+  // Radius
+  document.getElementById("radiusRange").addEventListener("input", e => {
+    const idx = Number(e.target.value);
+    radiusM = RADIUS_STEPS[idx] || 3000;
+    ls.set("filter_radius", String(radiusM));
+    renderAll();
+  });
+
+  // Filters & sort
+  document.querySelectorAll("#filterChips .chip").forEach(c => {
+    c.addEventListener("click", () => {
+      document.querySelectorAll("#filterChips .chip").forEach(x => x.classList.remove("on"));
+      c.classList.add("on");
+      filterMode = c.getAttribute("data-f");
+      renderAll();
+    });
+  });
+  document.getElementById("sortSel").addEventListener("change", e => { sortMode = e.target.value; renderAll(); });
+
+  // Modal events
+  document.getElementById("mClose").addEventListener("click", closeModal);
+  document.getElementById("modalBg").addEventListener("click", e => { if(e.target.id === "modalBg") closeModal(); });
+  document.getElementById("btnOpenSelectedModal").addEventListener("click", () => {
+    if(selectedId) selectPlace(selectedId, true);
+  });
+  document.getElementById("mParkSel").addEventListener("change", e => {
+    if(!modalPlaceId) return;
+    ls.set("park_" + modalPlaceId, e.target.value);
+    toast("주차 가능 여부를 저장했어요");
+    renderAll();
+  });
+  document.getElementById("mMenuInp").addEventListener("change", e => {
+    if(!modalPlaceId) return;
+    ls.set("menu_" + modalPlaceId, e.target.value.trim());
+    toast("대표메뉴 메모를 저장했어요");
+    renderAll();
+  });
+  document.getElementById("mImgInput").addEventListener("change", e => {
+    const file = e.target.files && e.target.files[0];
+    if(!file || !modalPlaceId) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 520;
+        const scale = Math.min(1, maxW / img.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+        ls.set("img_" + modalPlaceId, dataUrl);
+        document.getElementById("mImgPreview").src = dataUrl;
+        document.getElementById("mImgPreview").style.display = "block";
+        document.getElementById("mImgHint").style.display = "none";
+        toast("대표메뉴 사진을 저장했어요");
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+  document.getElementById("mBookBtn").addEventListener("click", () => {
+    if(modalPlaceId) document.getElementById("bkPlace").value = modalPlaceId;
+    closeModal();
+    switchTab("book");
+  });
+
+  // Booking form
+  const today = new Date();
+  document.getElementById("bkDate").value = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+  document.querySelectorAll("#timeChips .chip").forEach(c => {
+    c.addEventListener("click", () => {
+      document.querySelectorAll("#timeChips .chip").forEach(x => x.classList.remove("on"));
+      c.classList.add("on");
+      document.getElementById("bkTime").value = c.getAttribute("data-t");
+    });
+  });
+  document.getElementById("bkMinus").addEventListener("click", () => { party = Math.max(1, party-1); document.getElementById("bkPartyVal").textContent = party + "명"; });
+  document.getElementById("bkPlus").addEventListener("click", () => { party = Math.min(20, party+1); document.getElementById("bkPartyVal").textContent = party + "명"; });
+
+  function saveBookingDraft(){
+    const all = loadAllPlaces();
+    const pid = document.getElementById("bkPlace").value;
+    const p = all.find(x => x.id === pid);
+    if(!p){ toast("맛집을 선택해 주세요"); return null; }
+    const rec = {
+      id: "b" + Date.now(),
+      place_id: p.id, place_name: p.name, phone: p.phone || "", address: p.address || "",
+      date: document.getElementById("bkDate").value,
+      time: document.getElementById("bkTime").value,
+      party, note: document.getElementById("bkNote").value.trim(),
+      status: "요청 준비", created_at: Date.now()
+    };
+    ls.set("res_" + rec.id, JSON.stringify(rec));
+    ls.set("last_booking_draft", JSON.stringify(rec));
+    return rec;
+  }
+  document.getElementById("btnSaveBooking").addEventListener("click", () => {
+    const r = saveBookingDraft();
+    if(r){ toast(`${r.place_name} 예약 초안을 저장했어요`); renderReservations(); }
+  });
+  document.getElementById("btnSendBooking").addEventListener("click", () => {
+    const r = saveBookingDraft();
+    renderReservations();
+    if(!r) return;
+    const lines = [
+      "맛집 예약 요청을 확인해서 예약 가능한지 알아보고 진행 준비해 줘.",
+      `상호: ${r.place_name}`,
+      `일시: ${r.date} ${r.time} · ${r.party}명`,
+      r.note ? `요청 메모: ${r.note}` : null,
+      r.phone ? `전화: ${r.phone}` : null,
+      r.address ? `주소: ${r.address}` : null
+    ].filter(Boolean);
+    const p = loadAllPlaces().find(x => x.id === r.place_id);
+    if(p && p.maps_url) lines.push(`지도: ${p.maps_url}`);
+    copyText(lines.join("\n"));
+  });
+
+  // Add custom place
+  document.getElementById("btnAddPlace").addEventListener("click", () => {
+    const name = document.getElementById("addName").value.trim();
+    if(!name){ toast("상호를 입력해 주세요"); return; }
+    const id = "u" + Date.now();
+    const p = {
+      id, rank: 10, name, source: "직접 추가",
+      category: "음식점", lat: center.lat + 0.001, lng: center.lng + 0.001,
+      address: document.getElementById("addAddr").value.trim() || center.label,
+      phone: document.getElementById("addPhone").value.trim(),
+      rating: null, reviews: null, open_now: null,
+      hours: ["직접 등록 항목"], price: "미제공",
+      parking: document.getElementById("addPark").value,
+      menu: document.getElementById("addMenu").value.trim(),
+      maps_url: "https://maps.google.com/?q=" + encodeURIComponent(name)
+    };
+    ls.set("custom_place_" + id, JSON.stringify(p));
+    ls.set("park_" + id, p.parking);
+    if(p.menu) ls.set("menu_" + id, p.menu);
+    document.getElementById("addName").value = "";
+    document.getElementById("addPhone").value = "";
+    document.getElementById("addAddr").value = "";
+    document.getElementById("addMenu").value = "";
+    toast(`'${name}' 추가 완료!`);
+    renderAll();
+    switchTab("list");
+  });
+
+  // Initial render
+  document.getElementById("areaInput").value = center.label;
+  renderAll();
+
+  // PWA: 서비스 워커 등록 + 설치 버튼
+  if("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")){
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+  let deferredInstall = null;
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    deferredInstall = e;
+    const b = document.getElementById("btnInstall");
+    if(b) b.style.display = "inline-flex";
+  });
+  const btnInstallEl = document.getElementById("btnInstall");
+  if(btnInstallEl) btnInstallEl.addEventListener("click", () => {
+    if(!deferredInstall){ toast("크롬 ⋮ 메뉴 → '홈 화면에 추가'로 설치해 주세요"); return; }
+    deferredInstall.prompt();
+    deferredInstall.userChoice.then(() => { deferredInstall = null; btnInstallEl.style.display = "none"; }).catch(() => {});
+  });
+  window.addEventListener("appinstalled", () => {
+    const b = document.getElementById("btnInstall");
+    if(b) b.style.display = "none";
+    toast("맛집지도 앱을 설치했어요");
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "name": "맛집지도 검색기 & 예약",
+  "short_name": "맛집지도",
+  "description": "공식 Google Maps·Kakao Map 기준 반경 맛집 검색, GPS 내 위치, 예약 요청 초안 (오프라인 지원)",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0A0B0F",
+  "theme_color": "#0A0B0F",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
